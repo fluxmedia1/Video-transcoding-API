@@ -9,7 +9,6 @@ public class HealthController {
 
     @GetMapping("/health")
     public ResponseEntity<String> health() {
-        System.out.println("[HealthController] GET /health - Health check requested");
         return ResponseEntity.ok("OK");
     }
 }

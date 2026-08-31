@@ -23,6 +23,11 @@ public class TranscodeResultDTO {
     @Size(min = 1, message = "At least one variant is required")
     private List<VariantDTO> variants;
 
+    // Optional source metadata reported by the transcoder (ffprobe)
+    private Double durationSeconds;
+
+    private String sourceResolution; // e.g. "1920x1080"
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

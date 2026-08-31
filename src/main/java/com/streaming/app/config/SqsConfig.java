@@ -13,7 +13,7 @@ public class SqsConfig {
     public SqsClient sqsClient() {
         return SqsClient.builder()
                 .region(Region.US_EAST_1)
-                .credentialsProvider(DefaultCredentialsProvider.create())
+                .credentialsProvider(DefaultCredentialsProvider.builder().build())
                 .build();
     }
 

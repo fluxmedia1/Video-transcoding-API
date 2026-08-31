@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Collectors;
 
 @Component
+@Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class EcsSignatureFilter extends OncePerRequestFilter {
@@ -31,12 +33,9 @@ public class EcsSignatureFilter extends OncePerRequestFilter {
 
         String path = request.getRequestURI();
         String method = request.getMethod();
-        
-        System.out.println("[EcsSignatureFilter] Request: " + method + " " + path);
-        
+
         // Only validate ECS callbacks under /api/videos and only for POST requests
         if (!path.startsWith("/api/videos") || !"POST".equalsIgnoreCase(method)) {
-            System.out.println("[EcsSignatureFilter] Bypassing signature validation (not POST to /api/videos)");
             filterChain.doFilter(request, response);
             return;
         }
@@ -50,11 +49,10 @@ public class EcsSignatureFilter extends OncePerRequestFilter {
         String signature = request.getHeader("X-ECS-Signature");
         String timestamp = request.getHeader("X-ECS-Timestamp");
 
-        System.out.println("[EcsSignatureFilter] Validating signature - timestamp: " + timestamp);
-        System.out.println("[EcsSignatureFilter] Body: '" + body + "'");
-        
+        // The body and signature are never logged: the body carries callback payloads
+        // and the signature is a bearer credential for this request.
         if (signature == null || timestamp == null) {
-            System.out.println("[EcsSignatureFilter] ERROR: Missing signature headers");
+            log.warn("Rejected callback to {}: missing signature headers", path);
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.getWriter().write(ResponseMessages.MISSING_SIGNATURE_HEADERS);
             return;
@@ -62,14 +60,14 @@ public class EcsSignatureFilter extends OncePerRequestFilter {
 
         try {
             ecsCallbackSignatureValidator.verify(body, signature, timestamp);
-            System.out.println("[EcsSignatureFilter] Signature validation passed");
+            log.debug("Signature verified for {}", path);
         } catch (com.streaming.app.security.InvalidSignatureException ex) {
-            System.out.println("[EcsSignatureFilter] ERROR: Invalid signature - " + ex.getMessage());
+            log.warn("Rejected callback to {}: {}", path, ex.getMessage());
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.getWriter().write(ResponseMessages.INVALID_SIGNATURE);
             return;
         } catch (Exception ex) {
-            System.out.println("[EcsSignatureFilter] ERROR: Signature validation exception - " + ex.getMessage());
+            log.error("Signature validation failed for {}", path, ex);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             response.getWriter().write(ResponseMessages.SIGNATURE_VALIDATION_FAILED + ex.getMessage());
             return;

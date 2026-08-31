@@ -1,6 +1,7 @@
 package com.streaming.app.service;
 
 import com.streaming.app.dto.ContactForm;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -8,6 +9,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 @Service
+@Slf4j
 public class EmailService {
 
     @Autowired
@@ -53,12 +55,57 @@ public class EmailService {
             message.setText(emailBody);
             mailSender.send(message);
 
-            System.out.println("Contact form email sent successfully from: " + form.getEmail());
+            log.info("Contact form email sent from {}", form.getEmail());
 
         } catch (Exception e) {
-            System.out.println("Failed to send contact form email from: " + form.getEmail());
+            log.error("Failed to send contact form email from {}", form.getEmail(), e);
             throw new RuntimeException("Failed to send email. Please try again later.", e);
         }
+    }
+
+    public void sendVerificationEmail(String to, String name, String link) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setTo(to);
+        message.setFrom(fromEmail);
+        message.setSubject("Verify your email - fluxmedia");
+        message.setText(String.format("""
+                Hi %s,
+
+                Welcome to fluxmedia! Please confirm your email address by opening this link:
+
+                %s
+
+                The link is valid for 24 hours. If you didn't create a fluxmedia account,
+                you can ignore this email.
+
+                Best regards,
+                fluxmedia Team
+                """, name, link));
+        mailSender.send(message);
+        log.info("Verification email sent to {}", to);
+    }
+
+    public void sendPasswordResetEmail(String to, String name, String link) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setTo(to);
+        message.setFrom(fromEmail);
+        message.setSubject("Reset your password - fluxmedia");
+        message.setText(String.format("""
+                Hi %s,
+
+                We received a request to reset your fluxmedia password. Open this link to
+                choose a new one:
+
+                %s
+
+                The link is valid for 1 hour. If you didn't request a reset, you can ignore
+                this email — your password stays unchanged.
+
+                Best regards,
+                fluxmedia Team
+                """, name, link));
+        mailSender.send(message);
+        log.info("Password reset email sent to {}", to);
     }
 
     public void sendConfirmationEmail(ContactForm form) {
@@ -92,10 +139,10 @@ public class EmailService {
             message.setText(emailBody);
             mailSender.send(message);
 
-            System.out.println("Confirmation email sent successfully to: " + form.getEmail());
+            log.info("Contact confirmation email sent to {}", form.getEmail());
 
         } catch (Exception e) {
-            System.out.println("Failed to send confirmation email to: " + form.getEmail());
+            log.warn("Failed to send contact confirmation email to {}", form.getEmail(), e);
             // confirmation email is optional, no need to throw
         }
     }

@@ -1,6 +1,7 @@
 package com.streaming.app.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -10,6 +11,7 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class SqsMessageProducer {
 
     private final SqsClient sqsClient;
@@ -18,7 +20,6 @@ public class SqsMessageProducer {
     private String queueUrl;
 
     public void sendVideoForProcessing(Long videoId, String s3Key) {
-        System.out.println("[SqsMessageProducer] sendVideoForProcessing - videoId: " + videoId + ", s3Key: " + s3Key);
         String messageBody = String.format("{\"videoId\": %d, \"s3Key\": \"%s\"}", videoId, s3Key);
 
         SendMessageRequest request = SendMessageRequest.builder()
@@ -27,6 +28,6 @@ public class SqsMessageProducer {
                 .build();
 
         sqsClient.sendMessage(request);
-        System.out.println("[SqsMessageProducer] SQS message sent → " + messageBody);
+        log.info("Queued video {} for transcoding ({})", videoId, s3Key);
     }
 }
