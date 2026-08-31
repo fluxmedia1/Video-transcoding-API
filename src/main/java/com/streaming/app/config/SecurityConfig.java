@@ -1,5 +1,6 @@
 package com.streaming.app.config;
 
+import com.streaming.app.security.AuthRateLimitFilter;
 import com.streaming.app.security.JwtAuthFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,6 +31,9 @@ public class SecurityConfig {
     @Value("${cors.allowed-origins}")
     private String allowedOrigins;
 
+    @Value("${app.rate-limit.enabled:true}")
+    private boolean rateLimitEnabled;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -55,6 +59,10 @@ public class SecurityConfig {
                         // Everything else requires a signed-in user or API key
                         .anyRequest().authenticated()
                 )
+                // After CorsFilter so a 429 still carries CORS headers and the
+                // browser surfaces the message instead of a network error.
+                .addFilterAfter(new AuthRateLimitFilter(rateLimitEnabled),
+                        org.springframework.web.filter.CorsFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
