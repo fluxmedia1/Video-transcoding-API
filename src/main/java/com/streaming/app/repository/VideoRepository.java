@@ -18,6 +18,8 @@ public interface VideoRepository extends JpaRepository<Video, Long> {
 
     List<Video> findByOwnerIdOrderByUploadedAtDesc(Long ownerId);
 
+    Optional<Video> findByShareToken(String shareToken);
+
     long countByOwnerIdAndUploadedAtAfter(Long ownerId, java.time.LocalDateTime after);
 
     @org.springframework.data.jpa.repository.Query(

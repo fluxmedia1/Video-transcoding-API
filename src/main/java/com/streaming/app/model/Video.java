@@ -42,6 +42,13 @@ public class Video {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private User owner;
 
+    /**
+     * Public share capability token. Non-null means anyone with the token can
+     * watch via /api/public/watch/{token}; null means private (the default).
+     */
+    @Column(unique = true)
+    private String shareToken;
+
     /** Size of the original upload in bytes (reported by the client at upload-URL time). */
     private Long sizeBytes;
 

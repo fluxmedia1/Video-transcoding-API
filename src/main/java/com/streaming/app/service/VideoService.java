@@ -86,6 +86,43 @@ public class VideoService {
                         org.springframework.http.HttpStatus.NOT_FOUND, "Video not found"));
     }
 
+    /** Enable public sharing: mints an unguessable token once and keeps it stable after that. */
+    public Video enableSharing(Long id, com.streaming.app.model.User user) {
+        Video video = getOwnedVideo(id, user);
+        if (video.getStatus() != VideoStatus.PROCESSED) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT,
+                    "Only processed videos can be shared");
+        }
+        if (video.getShareToken() == null) {
+            byte[] bytes = new byte[18];
+            new java.security.SecureRandom().nextBytes(bytes);
+            video.setShareToken(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
+            video = videoRepository.save(video);
+            System.out.println("[VideoService] Sharing enabled for video " + id);
+        }
+        return video;
+    }
+
+    /** Disable public sharing. The old token stops working immediately and is not reused. */
+    public Video disableSharing(Long id, com.streaming.app.model.User user) {
+        Video video = getOwnedVideo(id, user);
+        if (video.getShareToken() != null) {
+            video.setShareToken(null);
+            video = videoRepository.save(video);
+            System.out.println("[VideoService] Sharing disabled for video " + id);
+        }
+        return video;
+    }
+
+    /** Public lookup by share token; only PROCESSED videos resolve (404 otherwise, no leaks). */
+    public Video getSharedVideo(String shareToken) {
+        return videoRepository.findByShareToken(shareToken)
+                .filter(v -> v.getStatus() == VideoStatus.PROCESSED)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Video not available"));
+    }
+
     /** Delete a user's video everywhere: processed S3 objects, raw object if still present, DB row. */
     public void deleteOwnedVideo(Long id, com.streaming.app.model.User user) {
         Video video = getOwnedVideo(id, user);

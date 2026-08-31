@@ -40,6 +40,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // Public endpoints
                         .requestMatchers("/health", "/api/auth/**", "/api/contact").permitAll()
+                        // Public share-token playback (token is the capability)
+                        .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                         // S3/EventBridge upload notification (no user session available)
                         .requestMatchers(HttpMethod.POST, "/api/video/videos/uploaded").permitAll()
                         // ECS transcoder callbacks — authenticated by HMAC in EcsSignatureFilter,
