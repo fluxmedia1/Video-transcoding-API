@@ -6,6 +6,7 @@ import com.streaming.app.model.Video;
 import com.streaming.app.model.VideoStatus;
 import com.streaming.app.service.S3Service;
 import com.streaming.app.service.VideoService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/video")
+@Slf4j
 public class VideoDownloadController {
 
 
@@ -30,15 +32,13 @@ public class VideoDownloadController {
 
     @GetMapping("/{id}/download")
     public ResponseEntity<VideoDownloadResponse> getVideoDownloadLinks(@PathVariable("id") Long id) {
-        System.out.println("[VideoDownloadController] GET /api/video/" + id + "/download");
 
         // getOwnedVideo throws 404 for missing or non-owned videos
         Video video = videoService.getOwnedVideo(id, com.streaming.app.security.CurrentUser.require());
 
         // Check if video is still processing
         if (video.getStatus() != VideoStatus.PROCESSED) {
-            System.out.println("[VideoDownloadController] Video still processing: " + id +
-                    ", status: " + video.getStatus());
+            log.debug("Video {} not ready for download (status {})", id, video.getStatus());
             return ResponseEntity.status(HttpStatus.ACCEPTED)
                     .body(new VideoDownloadResponse(
                             video.getId(),
@@ -50,7 +50,7 @@ public class VideoDownloadController {
 
         // Check if variants exist
         if (video.getVariants() == null || video.getVariants().isEmpty()) {
-            System.out.println("[VideoDownloadController] No variants available for video: " + id);
+            log.warn("Video {} is PROCESSED but has no variants", id);
             return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
         }
 
@@ -71,8 +71,7 @@ public class VideoDownloadController {
                 })
                 .collect(Collectors.toList());
 
-        System.out.println("[VideoDownloadController] Returning " + variantDTOs.size() +
-                " variants for video: " + id);
+        log.debug("Returning {} signed variant URLs for video {}", variantDTOs.size(), id);
 
         return ResponseEntity.ok(new VideoDownloadResponse(
                 video.getId(),

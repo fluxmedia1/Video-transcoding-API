@@ -6,6 +6,7 @@ import com.streaming.app.model.VideoStatus;
 import com.streaming.app.security.CurrentUser;
 import com.streaming.app.service.VideoService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,6 +15,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/videos")
 @RequiredArgsConstructor
+@Slf4j
 public class VideoRetrievalController {
 
     private final VideoService videoService;
@@ -21,7 +23,6 @@ public class VideoRetrievalController {
     // 1. Fetch video by ID (only the owner's videos are visible)
     @GetMapping("/{id}")
     public ResponseEntity<Video> getVideoById(@PathVariable Long id) {
-        System.out.println("[VideoRetrievalController] GET /api/videos/" + id + " - Fetching video by ID");
         User user = CurrentUser.require();
         return ResponseEntity.ok(videoService.getOwnedVideo(id, user));
     }
@@ -31,8 +32,7 @@ public class VideoRetrievalController {
     public ResponseEntity<List<Video>> getMyVideos() {
         User user = CurrentUser.require();
         List<Video> videos = videoService.getVideosForOwner(user.getId());
-        System.out.println("[VideoRetrievalController] GET /api/videos/mine - " + videos.size()
-                + " videos for user " + user.getId());
+        log.debug("Returned {} videos for user {}", videos.size(), user.getId());
         return ResponseEntity.ok(videos);
     }
 
@@ -44,8 +44,7 @@ public class VideoRetrievalController {
         List<Video> videos = videoService.getVideosForOwner(user.getId()).stream()
                 .filter(v -> v.getStatus() == videoStatus)
                 .toList();
-        System.out.println("[VideoRetrievalController] GET /api/videos/status/" + status + " - "
-                + videos.size() + " videos for user " + user.getId());
+        log.debug("Returned {} {} videos for user {}", videos.size(), videoStatus, user.getId());
         return ResponseEntity.ok(videos);
     }
 }

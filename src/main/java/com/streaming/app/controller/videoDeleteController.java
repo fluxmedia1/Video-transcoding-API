@@ -22,7 +22,6 @@ public class videoDeleteController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Map<String, String>> deleteVideo(@PathVariable Long id)
     {
-        System.out.println("[videoDeleteController] DELETE /api/video/" + id);
         videoService.deleteOwnedVideo(id, CurrentUser.require());
         return ResponseEntity.ok(Map.of("message", "Video deleted"));
     }

@@ -10,6 +10,7 @@ import com.streaming.app.repository.UserRepository;
 import com.streaming.app.security.ApiKeyHasher;
 import com.streaming.app.security.JwtService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,6 +23,7 @@ import java.util.Base64;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -56,7 +58,7 @@ public class AuthService {
         try {
             issueVerificationEmail(user);
         } catch (Exception e) {
-            System.err.println("[AuthService] Verification email failed for " + email + ": " + e.getMessage());
+            log.error("Verification email failed for {}", email, e);
         }
 
         return new AuthResponse(jwtService.generateToken(user), toResponse(user));
@@ -85,8 +87,7 @@ public class AuthService {
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("[AuthService] Resend verification failed for " + user.getEmail()
-                    + ": " + e.getMessage());
+            log.error("Resend verification failed for {}", user.getEmail(), e);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Couldn't send the email right now. Please try again later.");
         }
@@ -107,7 +108,7 @@ public class AuthService {
         user.setVerificationTokenHash(null);
         user.setVerificationTokenExpiresAt(null);
         userRepository.save(user);
-        System.out.println("[AuthService] Email verified for user " + user.getId());
+        log.info("Email verified for user {}", user.getId());
     }
 
     private void issueVerificationEmail(User user) {
@@ -138,8 +139,7 @@ public class AuthService {
                         String link = frontendUrl.replaceAll("/$", "") + "/reset-password?token=" + token;
                         emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), link);
                     } catch (Exception e) {
-                        System.err.println("[AuthService] Password reset email failed for " + email
-                                + ": " + e.getMessage());
+                        log.error("Password reset email failed for {}", email, e);
                     }
                 });
     }
@@ -164,7 +164,7 @@ public class AuthService {
         user.setVerificationTokenHash(null);
         user.setVerificationTokenExpiresAt(null);
         user = userRepository.save(user);
-        System.out.println("[AuthService] Password reset for user " + user.getId());
+        log.info("Password reset completed for user {}", user.getId());
 
         return new AuthResponse(jwtService.generateToken(user), toResponse(user));
     }

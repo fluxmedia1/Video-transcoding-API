@@ -3,6 +3,7 @@ package com.streaming.app.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ import java.util.Map;
  * billing endpoints fail with 503 instead of breaking app startup.
  */
 @Service
+@Slf4j
 public class RazorpayGateway {
 
     private static final String BASE_URL = "https://api.razorpay.com/v1";
@@ -95,15 +97,14 @@ public class RazorpayGateway {
             JsonNode json = mapper.readTree(response.body());
             if (response.statusCode() >= 400) {
                 String description = json.path("error").path("description").asText("Payment gateway error");
-                System.err.println("[RazorpayGateway] " + path + " failed (" + response.statusCode() + "): "
-                        + response.body());
+                log.error("Razorpay {} failed with {}: {}", path, response.statusCode(), response.body());
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, description);
             }
             return json;
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("[RazorpayGateway] " + path + " failed: " + e.getMessage());
+            log.error("Razorpay {} unreachable", path, e);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment gateway unreachable");
         }
     }

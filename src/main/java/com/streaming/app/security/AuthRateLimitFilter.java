@@ -9,8 +9,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.filter.OncePerRequestFilter;
-
 import java.io.IOException;
 import java.time.Duration;
 
@@ -26,6 +26,7 @@ import java.time.Duration;
  * request still carries CORS headers and the browser sees the 429 body rather
  * than an opaque network error.
  */
+@Slf4j
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     /** Credential-guessing surface: login and the token-consuming endpoints. */
@@ -78,7 +79,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         }
 
         long retryAfterSeconds = Math.max(1, probe.getNanosToWaitForRefill() / 1_000_000_000L);
-        System.out.println("[AuthRateLimitFilter] Rate limited " + key + " for " + retryAfterSeconds + "s");
+        log.warn("Rate limited {} on {} for {}s", clientIp(request), path, retryAfterSeconds);
 
         response.setStatus(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS.value());
         response.setContentType("application/json");

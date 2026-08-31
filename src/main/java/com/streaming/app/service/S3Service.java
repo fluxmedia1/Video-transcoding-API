@@ -2,6 +2,7 @@ package com.streaming.app.service;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class S3Service {
 
     private S3Client s3Client;
@@ -50,7 +52,7 @@ public class S3Service {
     // Generate presigned URL for RAW uploads
     public String generatePresignedUrl(String s3Key, String contentType) {
 
-        System.out.println("[S3Service] generatePresignedUrl - s3Key: " + s3Key + ", contentType: " + contentType);
+        log.debug("Generating presigned upload URL for {} ({})", s3Key, contentType);
         PutObjectRequest putObjectRequest = PutObjectRequest.builder()
                 .bucket(rawBucketName)        // uses RAW bucket ✔️
                 .key(s3Key)
@@ -65,16 +67,15 @@ public class S3Service {
         PresignedPutObjectRequest presignedRequest =
                 s3Presigner.presignPutObject(presignRequest);
 
-        String url = presignedRequest.url().toString();
-        System.out.println("[S3Service] Presigned URL generated: " + url);
-        return url;
+        // The presigned URL embeds a signature that grants write access - never log it
+        return presignedRequest.url().toString();
     }
 
 
     // Generate RAW bucket key
     public String generateRawVideoKey(String fileName) {
         String key = "raw-videos/" + UUID.randomUUID() + "-" + fileName;
-        System.out.println("[S3Service] generateRawVideoKey - fileName: " + fileName + ", key: " + key);
+        log.debug("Generated raw video key {}", key);
         return key;
     }
 
@@ -84,8 +85,7 @@ public class S3Service {
     }
 
     public String generatePresignedDownloadUrl(String s3Key, int expirationSeconds) {
-        System.out.println("[S3Service] generatePresignedDownloadUrl - s3Key: " + s3Key +
-                ", expiration: " + expirationSeconds + "s");
+        log.debug("Generating presigned download URL for {} (expires in {}s)", s3Key, expirationSeconds);
 
         GetObjectRequest getObjectRequest =
                 GetObjectRequest.builder()
@@ -102,26 +102,24 @@ public class S3Service {
         PresignedGetObjectRequest presignedRequest =
                 s3Presigner.presignGetObject(presignRequest);
 
-        String url = presignedRequest.url().toString();
-        System.out.println("[S3Service] Presigned download URL generated: " + url);
-        return url;
+        // The presigned URL embeds a signature that grants read access - never log it
+        return presignedRequest.url().toString();
     }
 
 
     // Delete from processed bucket
     public void deleteFile(String s3Key) {
-        System.out.println("[S3Service] deleteFile - s3Key: " + s3Key + ", bucket: " + processedBucketName);
         DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
                 .bucket(processedBucketName)
                 .key(s3Key)
                 .build();
         s3Client.deleteObject(deleteRequest);
-        System.out.println("[S3Service] File deleted successfully: " + s3Key);
+        log.info("Deleted {} from processed bucket", s3Key);
     }
 
     // Delete every object under a prefix in the processed bucket (HLS segments, playlists, thumbnail)
     public void deleteProcessedPrefix(String prefix) {
-        System.out.println("[S3Service] deleteProcessedPrefix - prefix: " + prefix + ", bucket: " + processedBucketName);
+        log.debug("Deleting all objects under prefix {}", prefix);
         String continuationToken = null;
         int deleted = 0;
         do {
@@ -150,18 +148,17 @@ public class S3Service {
             continuationToken = Boolean.TRUE.equals(listResponse.isTruncated())
                     ? listResponse.nextContinuationToken() : null;
         } while (continuationToken != null);
-        System.out.println("[S3Service] Deleted " + deleted + " objects under prefix: " + prefix);
+        log.info("Deleted {} objects under prefix {}", deleted, prefix);
     }
 
     // Delete from raw bucket (used to clean up after processing)
     public void deleteRawFile(String s3Key) {
-        System.out.println("[S3Service] deleteRawFile - s3Key: " + s3Key + ", bucket: " + rawBucketName);
         DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
                 .bucket(rawBucketName)
                 .key(s3Key)
                 .build();
         s3Client.deleteObject(deleteRequest);
-        System.out.println("[S3Service] Raw file deleted successfully: " + s3Key);
+        log.info("Deleted {} from raw bucket", s3Key);
     }
 
     @PreDestroy

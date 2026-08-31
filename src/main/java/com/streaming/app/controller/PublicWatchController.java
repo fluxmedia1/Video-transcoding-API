@@ -29,7 +29,6 @@ public class PublicWatchController {
 
     @GetMapping("/watch/{token}")
     public ResponseEntity<PublicWatchResponse> watch(@PathVariable String token) {
-        System.out.println("[PublicWatchController] GET /api/public/watch/<token>");
         Video video = videoService.getSharedVideo(token);
 
         VideoVariant master = findVariant(video, true);

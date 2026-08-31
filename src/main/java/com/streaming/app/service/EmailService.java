@@ -1,6 +1,7 @@
 package com.streaming.app.service;
 
 import com.streaming.app.dto.ContactForm;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -8,6 +9,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 @Service
+@Slf4j
 public class EmailService {
 
     @Autowired
@@ -53,10 +55,10 @@ public class EmailService {
             message.setText(emailBody);
             mailSender.send(message);
 
-            System.out.println("Contact form email sent successfully from: " + form.getEmail());
+            log.info("Contact form email sent from {}", form.getEmail());
 
         } catch (Exception e) {
-            System.out.println("Failed to send contact form email from: " + form.getEmail());
+            log.error("Failed to send contact form email from {}", form.getEmail(), e);
             throw new RuntimeException("Failed to send email. Please try again later.", e);
         }
     }
@@ -80,7 +82,7 @@ public class EmailService {
                 fluxmedia Team
                 """, name, link));
         mailSender.send(message);
-        System.out.println("Verification email sent to: " + to);
+        log.info("Verification email sent to {}", to);
     }
 
     public void sendPasswordResetEmail(String to, String name, String link) {
@@ -103,7 +105,7 @@ public class EmailService {
                 fluxmedia Team
                 """, name, link));
         mailSender.send(message);
-        System.out.println("Password reset email sent to: " + to);
+        log.info("Password reset email sent to {}", to);
     }
 
     public void sendConfirmationEmail(ContactForm form) {
@@ -137,10 +139,10 @@ public class EmailService {
             message.setText(emailBody);
             mailSender.send(message);
 
-            System.out.println("Confirmation email sent successfully to: " + form.getEmail());
+            log.info("Contact confirmation email sent to {}", form.getEmail());
 
         } catch (Exception e) {
-            System.out.println("Failed to send confirmation email to: " + form.getEmail());
+            log.warn("Failed to send contact confirmation email to {}", form.getEmail(), e);
             // confirmation email is optional, no need to throw
         }
     }

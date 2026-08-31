@@ -8,19 +8,20 @@ import com.streaming.app.dto.BillingDtos.VerifyRequest;
 import com.streaming.app.model.Plan;
 import com.streaming.app.model.User;
 import com.streaming.app.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
 import java.util.Optional;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 @Service
+@Slf4j
 public class BillingService {
 
     private final RazorpayGateway gateway;
@@ -65,8 +66,7 @@ public class BillingService {
         user.setPendingPlan(plan);
         userRepository.save(user);
 
-        System.out.println("[BillingService] Checkout created for user " + user.getId()
-                + ": " + subscriptionId + " → " + plan);
+        log.info("Checkout created for user {}: subscription {} → {}", user.getId(), subscriptionId, plan);
         return new CheckoutResponse(subscriptionId, gateway.getKeyId(), plan.name());
     }
 
@@ -98,7 +98,8 @@ public class BillingService {
         gateway.cancelSubscription(user.getRazorpaySubscriptionId(), true);
         user.setSubscriptionStatus("cancel_scheduled");
         userRepository.save(user);
-        System.out.println("[BillingService] Cancellation scheduled for user " + user.getId());
+        log.info("Cancellation scheduled for user {} (subscription {})",
+                user.getId(), user.getRazorpaySubscriptionId());
         return status(user);
     }
 
@@ -133,14 +134,14 @@ public class BillingService {
         String eventName = event.path("event").asText("");
         JsonNode subscription = event.path("payload").path("subscription").path("entity");
         String subscriptionId = subscription.path("id").asText("");
-        System.out.println("[BillingService] Webhook: " + eventName + " for " + subscriptionId);
+        log.info("Razorpay webhook {} for subscription {}", eventName, subscriptionId);
         if (subscriptionId.isEmpty()) {
             return; // not a subscription event; acknowledge and ignore
         }
 
         Optional<User> maybeUser = resolveUser(subscription, subscriptionId);
         if (maybeUser.isEmpty()) {
-            System.err.println("[BillingService] Webhook: no user found for " + subscriptionId);
+            log.error("Webhook {} references unknown subscription {}", eventName, subscriptionId);
             return; // acknowledge — retrying won't help
         }
         User user = maybeUser.get();
@@ -162,8 +163,7 @@ public class BillingService {
                     user.setRazorpaySubscriptionId(null);
                     user.setSubscriptionStatus(subscription.path("status").asText("cancelled"));
                     userRepository.save(user);
-                    System.out.println("[BillingService] User " + user.getId() + " downgraded to FREE ("
-                            + eventName + ")");
+                    log.info("User {} downgraded to FREE ({})", user.getId(), eventName);
                 }
             }
             case "subscription.paused" -> {
@@ -191,17 +191,16 @@ public class BillingService {
             user.setPendingPlan(null);
         }
         userRepository.save(user);
-        System.out.println("[BillingService] User " + user.getId() + " activated on " + plan
-                + " via " + subscriptionId);
+        log.info("User {} activated on {} via subscription {}", user.getId(), plan, subscriptionId);
 
         // Upgrading replaces the old subscription — stop billing it.
         if (previousSubscription != null && !previousSubscription.equals(subscriptionId)) {
             try {
                 gateway.cancelSubscription(previousSubscription, false);
-                System.out.println("[BillingService] Cancelled superseded subscription " + previousSubscription);
+                log.info("Cancelled superseded subscription {}", previousSubscription);
             } catch (Exception e) {
-                System.err.println("[BillingService] Failed to cancel superseded subscription "
-                        + previousSubscription + ": " + e.getMessage());
+                log.error("Failed to cancel superseded subscription {} - it may still bill",
+                        previousSubscription, e);
             }
         }
     }

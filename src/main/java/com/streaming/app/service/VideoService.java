@@ -6,6 +6,7 @@ import com.streaming.app.model.VideoStatus;
 import com.streaming.app.model.VideoVariant;
 import com.streaming.app.repository.VideoRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class VideoService {
 
@@ -23,9 +25,6 @@ public class VideoService {
     // Save metadata when upload URL is generated
     public Video saveUploadedVideo(com.streaming.app.model.User owner, String fileName, String s3Key,
                                    String contentType, Long sizeBytes) {
-        System.out.println("[VideoService] saveUploadedVideo - fileName: " + fileName + ", s3Key: " + s3Key
-                + ", owner: " + owner.getId());
-
         assertWithinQuota(owner, sizeBytes);
 
         Video video = Video.builder()
@@ -39,7 +38,8 @@ public class VideoService {
                 .build();
 
         Video saved = videoRepository.save(video);
-        System.out.println("[VideoService] Video saved with ID: " + saved.getId());
+        log.info("Video {} created for user {} ({}, {} bytes)",
+                saved.getId(), owner.getId(), fileName, sizeBytes);
         return saved;
     }
 
@@ -52,6 +52,7 @@ public class VideoService {
                 .toLocalDate().atStartOfDay();
         long thisMonth = videoRepository.countByOwnerIdAndUploadedAtAfter(owner.getId(), monthStart);
         if (thisMonth >= plan.getMonthlyVideoLimit()) {
+            log.info("User {} hit the monthly video limit on plan {}", owner.getId(), plan);
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
                     "Monthly video limit reached for the " + plan.getDisplayName()
@@ -59,6 +60,8 @@ public class VideoService {
         }
 
         if (sizeBytes != null && sizeBytes > plan.getMaxFileSizeBytes()) {
+            log.info("User {} exceeded the max file size on plan {} ({} bytes)",
+                    owner.getId(), plan, sizeBytes);
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
                     "File exceeds the " + plan.getDisplayName() + " plan's max file size of "
@@ -67,6 +70,8 @@ public class VideoService {
 
         long storageUsed = videoRepository.sumStorageBytesByOwnerId(owner.getId());
         if (sizeBytes != null && storageUsed + sizeBytes > plan.getStorageLimitBytes()) {
+            log.info("User {} hit the storage limit on plan {} ({} bytes used)",
+                    owner.getId(), plan, storageUsed);
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
                     "Storage limit reached for the " + plan.getDisplayName()
@@ -99,7 +104,7 @@ public class VideoService {
             new java.security.SecureRandom().nextBytes(bytes);
             video.setShareToken(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
             video = videoRepository.save(video);
-            System.out.println("[VideoService] Sharing enabled for video " + id);
+            log.info("Sharing enabled for video {} by user {}", id, user.getId());
         }
         return video;
     }
@@ -110,7 +115,7 @@ public class VideoService {
         if (video.getShareToken() != null) {
             video.setShareToken(null);
             video = videoRepository.save(video);
-            System.out.println("[VideoService] Sharing disabled for video " + id);
+            log.info("Sharing disabled for video {} by user {}", id, user.getId());
         }
         return video;
     }
@@ -134,50 +139,43 @@ public class VideoService {
                 s3Service.deleteRawFile(video.getS3Key());
             }
         } catch (Exception ex) {
-            System.err.println("[VideoService] S3 cleanup failed for video " + id + ": " + ex.getMessage());
+            // Orphaned S3 objects are recoverable; don't block the DB delete
+            log.warn("S3 cleanup failed for video {}; objects may be orphaned", id, ex);
         }
 
         videoRepository.delete(video);
-        System.out.println("[VideoService] Video " + id + " deleted for user " + user.getId());
+        log.info("Video {} deleted by user {}", id, user.getId());
     }
 
     public Optional<Video> getVideoById(Long id) {
-        System.out.println("[VideoService] getVideoById - id: " + id);
-        Optional<Video> video = videoRepository.findById(id);
-        System.out.println("[VideoService] Video found: " + video.isPresent());
-        return video;
+        log.debug("Fetching video {}", id);
+        return videoRepository.findById(id);
     }
 
     public List<Video> getVideosByStatus(VideoStatus status) {
-        System.out.println("[VideoService] getVideosByStatus - status: " + status);
         List<Video> videos = videoRepository.findByStatus(status);
-        System.out.println("[VideoService] Found " + videos.size() + " videos");
+        log.debug("Found {} videos with status {}", videos.size(), status);
         return videos;
     }
 
     public void markQueued(Long videoId) {
-        System.out.println("[VideoService] markQueued - videoId: " + videoId);
         videoRepository.findById(videoId).ifPresent(video -> {
             video.setStatus(VideoStatus.QUEUED);
             videoRepository.save(video);
-            System.out.println("[VideoService] Video " + videoId + " status changed to QUEUED");
+            log.info("Video {} → QUEUED", videoId);
         });
     }
 
     public void markAsProcessing(Long videoId) {
-        System.out.println("[VideoService] markAsProcessing - videoId: " + videoId);
         videoRepository.findById(videoId).ifPresent(video -> {
             video.setStatus(VideoStatus.PROCESSING);
             videoRepository.save(video);
-            System.out.println("[VideoService] Video " + videoId + " status changed to PROCESSING");
+            log.info("Video {} → PROCESSING", videoId);
         });
     }
 
     // Save transcoded variants after processing
     public void saveTranscodedVariants(TranscodeResultDTO dto) {
-        System.out.println("[VideoService] saveTranscodedVariants - videoId: " + dto.getVideoId() +
-                ", variants: " + dto.getVariants().size());
-
         videoRepository.findById(dto.getVideoId()).ifPresent(video -> {
 
             // Map DTO variants to entity variants (store only s3Key, not URL)
@@ -207,36 +205,30 @@ public class VideoService {
             // Delete raw video from S3 to save storage
             if (previousRawKey != null && !previousRawKey.startsWith("processed-videos/")) {
                 try {
-                    System.out.println("[VideoService] Deleting raw S3 object: " + previousRawKey);
                     s3Service.deleteRawFile(previousRawKey);
                 } catch (Exception ex) {
                     // Log and continue; deletion failure should not block DB update
-                    System.err.println("[VideoService] Failed to delete raw S3 object '" +
-                            previousRawKey + "': " + ex.getMessage());
+                    log.warn("Failed to delete raw S3 object {}", previousRawKey, ex);
                 }
             }
 
             videoRepository.save(video);
-            System.out.println("[VideoService] Video " + video.getId() + " saved with " +
-                    variants.size() + " variants, status: PROCESSED");
+            log.info("Video {} → PROCESSED with {} variants", video.getId(), variants.size());
         });
     }
 
     public void markAsFailed(Long videoId) {
-        System.out.println("[VideoService] markAsFailed - videoId: " + videoId);
         videoRepository.findById(videoId).ifPresent(video -> {
             video.setStatus(VideoStatus.FAILED);
             videoRepository.save(video);
-            System.out.println("[VideoService] Video " + videoId + " status changed to FAILED");
+            log.warn("Video {} → FAILED", videoId);
         });
     }
 
     public Long resolveVideoIdFromS3Key(String s3Key) {
-        System.out.println("[VideoService] resolveVideoIdFromS3Key - s3Key: " + s3Key);
-
         // Validate s3Key format
         if (s3Key == null || !s3Key.contains("/")) {
-            System.out.println("[VideoService] ERROR: Invalid S3 key format: " + s3Key);
+            log.warn("Invalid S3 key format: {}", s3Key);
             throw new IllegalArgumentException("Invalid S3 key format: " + s3Key);
         }
 
@@ -254,18 +246,18 @@ public class VideoService {
         // Try lookup by exact s3Key first
         Optional<Video> byS3Key = videoRepository.findByS3Key(s3Key);
         if (byS3Key.isPresent()) {
-            System.out.println("[VideoService] Video found by s3Key: " + byS3Key.get().getId());
+            log.debug("Resolved video {} by s3Key", byS3Key.get().getId());
             return byS3Key.get().getId();
         }
 
         // Fallback: lookup by original file name
         Optional<Video> byFileName = videoRepository.findByFileName(originalFileName);
         if (byFileName.isPresent()) {
-            System.out.println("[VideoService] Video found by fileName: " + byFileName.get().getId());
+            log.debug("Resolved video {} by fileName", byFileName.get().getId());
             return byFileName.get().getId();
         }
 
-        System.out.println("[VideoService] ERROR: No video found for S3 key: " + s3Key);
+        log.error("No video found for S3 key {}", s3Key);
         throw new IllegalStateException("No video found for S3 key: " + s3Key);
     }
 }

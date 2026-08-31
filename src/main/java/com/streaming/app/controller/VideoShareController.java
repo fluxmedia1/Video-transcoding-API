@@ -20,7 +20,6 @@ public class VideoShareController {
 
     @PostMapping("/{id}/share")
     public ResponseEntity<Map<String, String>> enableShare(@PathVariable Long id) {
-        System.out.println("[VideoShareController] POST /api/video/" + id + "/share");
         Video video = videoService.enableSharing(id, CurrentUser.require());
         Map<String, String> body = new HashMap<>();
         body.put("shareToken", video.getShareToken());
@@ -29,7 +28,6 @@ public class VideoShareController {
 
     @DeleteMapping("/{id}/share")
     public ResponseEntity<Void> disableShare(@PathVariable Long id) {
-        System.out.println("[VideoShareController] DELETE /api/video/" + id + "/share");
         videoService.disableSharing(id, CurrentUser.require());
         return ResponseEntity.noContent().build();
     }
