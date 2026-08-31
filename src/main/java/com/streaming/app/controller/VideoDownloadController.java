@@ -32,13 +32,8 @@ public class VideoDownloadController {
     public ResponseEntity<VideoDownloadResponse> getVideoDownloadLinks(@PathVariable("id") Long id) {
         System.out.println("[VideoDownloadController] GET /api/video/" + id + "/download");
 
-        Optional<Video> maybeVideo = videoService.getVideoById(id);
-        if (maybeVideo.isEmpty()) {
-            System.out.println("[VideoDownloadController] Video not found: " + id);
-            return ResponseEntity.notFound().build();
-        }
-
-        Video video = maybeVideo.get();
+        // getOwnedVideo throws 404 for missing or non-owned videos
+        Video video = videoService.getOwnedVideo(id, com.streaming.app.security.CurrentUser.require());
 
         // Check if video is still processing
         if (video.getStatus() != VideoStatus.PROCESSED) {

@@ -38,12 +38,12 @@ public class S3Service {
     public void init() {
         this.s3Client = S3Client.builder()
                 .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
+                .credentialsProvider(DefaultCredentialsProvider.builder().build())
                 .build();
 
         this.s3Presigner = S3Presigner.builder()
                 .region(Region.of(region))
-                .credentialsProvider(DefaultCredentialsProvider.create())
+                .credentialsProvider(DefaultCredentialsProvider.builder().build())
                 .build();
     }
 
@@ -117,6 +117,40 @@ public class S3Service {
                 .build();
         s3Client.deleteObject(deleteRequest);
         System.out.println("[S3Service] File deleted successfully: " + s3Key);
+    }
+
+    // Delete every object under a prefix in the processed bucket (HLS segments, playlists, thumbnail)
+    public void deleteProcessedPrefix(String prefix) {
+        System.out.println("[S3Service] deleteProcessedPrefix - prefix: " + prefix + ", bucket: " + processedBucketName);
+        String continuationToken = null;
+        int deleted = 0;
+        do {
+            software.amazon.awssdk.services.s3.model.ListObjectsV2Request.Builder listBuilder =
+                    software.amazon.awssdk.services.s3.model.ListObjectsV2Request.builder()
+                            .bucket(processedBucketName)
+                            .prefix(prefix);
+            if (continuationToken != null) {
+                listBuilder.continuationToken(continuationToken);
+            }
+            software.amazon.awssdk.services.s3.model.ListObjectsV2Response listResponse =
+                    s3Client.listObjectsV2(listBuilder.build());
+
+            if (!listResponse.contents().isEmpty()) {
+                java.util.List<software.amazon.awssdk.services.s3.model.ObjectIdentifier> ids =
+                        listResponse.contents().stream()
+                                .map(o -> software.amazon.awssdk.services.s3.model.ObjectIdentifier.builder()
+                                        .key(o.key()).build())
+                                .toList();
+                s3Client.deleteObjects(software.amazon.awssdk.services.s3.model.DeleteObjectsRequest.builder()
+                        .bucket(processedBucketName)
+                        .delete(software.amazon.awssdk.services.s3.model.Delete.builder().objects(ids).build())
+                        .build());
+                deleted += ids.size();
+            }
+            continuationToken = Boolean.TRUE.equals(listResponse.isTruncated())
+                    ? listResponse.nextContinuationToken() : null;
+        } while (continuationToken != null);
+        System.out.println("[S3Service] Deleted " + deleted + " objects under prefix: " + prefix);
     }
 
     // Delete from raw bucket (used to clean up after processing)

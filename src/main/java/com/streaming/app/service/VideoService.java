@@ -21,20 +21,87 @@ public class VideoService {
     private final S3Service s3Service;
 
     // Save metadata when upload URL is generated
-    public Video saveUploadedVideo(String fileName, String s3Key, String contentType) {
-        System.out.println("[VideoService] saveUploadedVideo - fileName: " + fileName + ", s3Key: " + s3Key);
+    public Video saveUploadedVideo(com.streaming.app.model.User owner, String fileName, String s3Key,
+                                   String contentType, Long sizeBytes) {
+        System.out.println("[VideoService] saveUploadedVideo - fileName: " + fileName + ", s3Key: " + s3Key
+                + ", owner: " + owner.getId());
+
+        assertWithinQuota(owner, sizeBytes);
 
         Video video = Video.builder()
                 .fileName(fileName)
                 .s3Key(s3Key)
                 .contentType(contentType)
                 .status(VideoStatus.UPLOADED)
+                .owner(owner)
+                .sizeBytes(sizeBytes)
                 .uploadedAt(LocalDateTime.now())
                 .build();
 
         Video saved = videoRepository.save(video);
         System.out.println("[VideoService] Video saved with ID: " + saved.getId());
         return saved;
+    }
+
+    /** Enforces the owner's plan limits before an upload URL is handed out. */
+    private void assertWithinQuota(com.streaming.app.model.User owner, Long sizeBytes) {
+        com.streaming.app.model.Plan plan = owner.getPlan();
+
+        LocalDateTime monthStart = LocalDateTime.now()
+                .with(java.time.temporal.TemporalAdjusters.firstDayOfMonth())
+                .toLocalDate().atStartOfDay();
+        long thisMonth = videoRepository.countByOwnerIdAndUploadedAtAfter(owner.getId(), monthStart);
+        if (thisMonth >= plan.getMonthlyVideoLimit()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
+                    "Monthly video limit reached for the " + plan.getDisplayName()
+                            + " plan (" + plan.getMonthlyVideoLimit() + " videos). Upgrade to continue.");
+        }
+
+        if (sizeBytes != null && sizeBytes > plan.getMaxFileSizeBytes()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
+                    "File exceeds the " + plan.getDisplayName() + " plan's max file size of "
+                            + (plan.getMaxFileSizeBytes() / (1024 * 1024)) + " MB. Upgrade to continue.");
+        }
+
+        long storageUsed = videoRepository.sumStorageBytesByOwnerId(owner.getId());
+        if (sizeBytes != null && storageUsed + sizeBytes > plan.getStorageLimitBytes()) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
+                    "Storage limit reached for the " + plan.getDisplayName()
+                            + " plan. Delete videos or upgrade to continue.");
+        }
+    }
+
+    public List<Video> getVideosForOwner(Long ownerId) {
+        return videoRepository.findByOwnerIdOrderByUploadedAtDesc(ownerId);
+    }
+
+    /** Fetch a video only if it belongs to the given user; 404 otherwise (no existence leak). */
+    public Video getOwnedVideo(Long id, com.streaming.app.model.User user) {
+        return videoRepository.findById(id)
+                .filter(v -> v.getOwner() != null && v.getOwner().getId().equals(user.getId()))
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Video not found"));
+    }
+
+    /** Delete a user's video everywhere: processed S3 objects, raw object if still present, DB row. */
+    public void deleteOwnedVideo(Long id, com.streaming.app.model.User user) {
+        Video video = getOwnedVideo(id, user);
+
+        try {
+            if (video.getStatus() == VideoStatus.PROCESSED) {
+                s3Service.deleteProcessedPrefix("processed-videos/" + video.getId() + "/");
+            } else if (video.getS3Key() != null && video.getS3Key().startsWith("raw-videos/")) {
+                s3Service.deleteRawFile(video.getS3Key());
+            }
+        } catch (Exception ex) {
+            System.err.println("[VideoService] S3 cleanup failed for video " + id + ": " + ex.getMessage());
+        }
+
+        videoRepository.delete(video);
+        System.out.println("[VideoService] Video " + id + " deleted for user " + user.getId());
     }
 
     public Optional<Video> getVideoById(Long id) {
@@ -88,6 +155,12 @@ public class VideoService {
             video.setVariants(variants);
             video.setStatus(VideoStatus.PROCESSED);
             video.setProcessedAt(LocalDateTime.now());
+            if (dto.getDurationSeconds() != null) {
+                video.setDurationSeconds(dto.getDurationSeconds());
+            }
+            if (dto.getSourceResolution() != null) {
+                video.setSourceResolution(dto.getSourceResolution());
+            }
 
             // Update video's s3Key to processed bucket base path
             String previousRawKey = video.getS3Key();
