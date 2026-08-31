@@ -36,7 +36,4 @@ public final class AccountDtos {
             LocalDateTime lastUsedAt,
             String plaintextKey) {
     }
-
-    public record ChangePlanRequest(@NotBlank String plan) {
-    }
 }

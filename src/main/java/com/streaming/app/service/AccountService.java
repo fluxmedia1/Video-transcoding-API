@@ -82,17 +82,6 @@ public class AccountService {
         apiKeyRepository.save(key);
     }
 
-    public User changePlan(User user, String planName) {
-        Plan plan;
-        try {
-            plan = Plan.valueOf(planName.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown plan: " + planName);
-        }
-        user.setPlan(plan);
-        return userRepository.save(user);
-    }
-
     private static ApiKeyResponse toResponse(ApiKey key, String plaintext) {
         return new ApiKeyResponse(
                 key.getId(), key.getName(), key.getPrefix(), key.isRevoked(),

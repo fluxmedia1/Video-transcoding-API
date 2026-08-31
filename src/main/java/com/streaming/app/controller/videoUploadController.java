@@ -127,6 +127,4 @@ public class videoUploadController {
             e.getMessage().contains("Connection refused") ||
             e.getMessage().contains("Timeout");
     }
-
-
 }

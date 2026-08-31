@@ -37,5 +37,22 @@ public class User {
     @Builder.Default
     private boolean enabled = true;
 
+    // --- Billing (Razorpay) ---
+
+    /** The active Razorpay subscription backing a paid plan; null on FREE. */
+    private String razorpaySubscriptionId;
+
+    /** Razorpay-reported status of the active subscription (active, cancelled, halted…). */
+    private String subscriptionStatus;
+
+    /** Subscription created at checkout but not yet paid/verified. */
+    @JsonIgnore
+    private String pendingSubscriptionId;
+
+    /** Plan the pending subscription will activate. */
+    @Enumerated(EnumType.STRING)
+    @JsonIgnore
+    private Plan pendingPlan;
+
     private LocalDateTime createdAt;
 }

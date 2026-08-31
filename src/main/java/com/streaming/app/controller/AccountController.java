@@ -1,13 +1,10 @@
 package com.streaming.app.controller;
 
 import com.streaming.app.dto.AccountDtos.ApiKeyResponse;
-import com.streaming.app.dto.AccountDtos.ChangePlanRequest;
 import com.streaming.app.dto.AccountDtos.CreateApiKeyRequest;
 import com.streaming.app.dto.AccountDtos.UsageResponse;
-import com.streaming.app.dto.AuthDtos.UserResponse;
 import com.streaming.app.security.CurrentUser;
 import com.streaming.app.service.AccountService;
-import com.streaming.app.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -43,9 +40,6 @@ public class AccountController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/plan")
-    public ResponseEntity<UserResponse> changePlan(@Valid @RequestBody ChangePlanRequest request) {
-        return ResponseEntity.ok(AuthService.toResponse(
-                accountService.changePlan(CurrentUser.require(), request.plan())));
-    }
+    // Plan changes go through /api/billing (Razorpay checkout / cancel) — there is
+    // deliberately no direct plan-set endpoint anymore.
 }
