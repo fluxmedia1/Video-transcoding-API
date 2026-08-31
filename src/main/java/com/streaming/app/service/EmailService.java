@@ -61,6 +61,51 @@ public class EmailService {
         }
     }
 
+    public void sendVerificationEmail(String to, String name, String link) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setTo(to);
+        message.setFrom(fromEmail);
+        message.setSubject("Verify your email - fluxmedia");
+        message.setText(String.format("""
+                Hi %s,
+
+                Welcome to fluxmedia! Please confirm your email address by opening this link:
+
+                %s
+
+                The link is valid for 24 hours. If you didn't create a fluxmedia account,
+                you can ignore this email.
+
+                Best regards,
+                fluxmedia Team
+                """, name, link));
+        mailSender.send(message);
+        System.out.println("Verification email sent to: " + to);
+    }
+
+    public void sendPasswordResetEmail(String to, String name, String link) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setTo(to);
+        message.setFrom(fromEmail);
+        message.setSubject("Reset your password - fluxmedia");
+        message.setText(String.format("""
+                Hi %s,
+
+                We received a request to reset your fluxmedia password. Open this link to
+                choose a new one:
+
+                %s
+
+                The link is valid for 1 hour. If you didn't request a reset, you can ignore
+                this email — your password stays unchanged.
+
+                Best regards,
+                fluxmedia Team
+                """, name, link));
+        mailSender.send(message);
+        System.out.println("Password reset email sent to: " + to);
+    }
+
     public void sendConfirmationEmail(ContactForm form) {
         try {
             SimpleMailMessage message = new SimpleMailMessage();

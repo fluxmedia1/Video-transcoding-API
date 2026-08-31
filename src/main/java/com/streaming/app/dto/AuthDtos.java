@@ -23,6 +23,17 @@ public final class AuthDtos {
     public record AuthResponse(String token, UserResponse user) {
     }
 
-    public record UserResponse(Long id, String email, String fullName, String plan) {
+    public record UserResponse(Long id, String email, String fullName, String plan, boolean emailVerified) {
+    }
+
+    public record VerifyEmailRequest(@NotBlank String token) {
+    }
+
+    public record ForgotPasswordRequest(@NotBlank @Email String email) {
+    }
+
+    public record ResetPasswordRequest(
+            @NotBlank String token,
+            @NotBlank @Size(min = 8, max = 100) String newPassword) {
     }
 }

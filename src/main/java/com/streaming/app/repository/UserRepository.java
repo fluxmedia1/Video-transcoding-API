@@ -11,6 +11,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    Optional<User> findByVerificationTokenHash(String tokenHash);
+
+    Optional<User> findByResetTokenHash(String tokenHash);
+
     Optional<User> findByRazorpaySubscriptionId(String subscriptionId);
 
     Optional<User> findByPendingSubscriptionId(String subscriptionId);

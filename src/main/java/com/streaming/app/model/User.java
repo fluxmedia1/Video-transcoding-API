@@ -37,6 +37,25 @@ public class User {
     @Builder.Default
     private boolean enabled = true;
 
+    // --- Email verification & password reset ---
+
+    @Builder.Default
+    private boolean emailVerified = false;
+
+    /** SHA-256 of the emailed verification token; null when none outstanding. */
+    @JsonIgnore
+    private String verificationTokenHash;
+
+    @JsonIgnore
+    private LocalDateTime verificationTokenExpiresAt;
+
+    /** SHA-256 of the emailed password-reset token; null when none outstanding. */
+    @JsonIgnore
+    private String resetTokenHash;
+
+    @JsonIgnore
+    private LocalDateTime resetTokenExpiresAt;
+
     // --- Billing (Razorpay) ---
 
     /** The active Razorpay subscription backing a paid plan; null on FREE. */
